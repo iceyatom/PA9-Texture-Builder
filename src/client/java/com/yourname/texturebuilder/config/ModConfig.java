@@ -131,12 +131,7 @@ public final class ModConfig {
      * 3 = across all three. Cycled with the 1D/2D/3D button on the config screen.
      */
     public int gradientShape = 1;
-    /** Gradient start block {x, y, z}, or {@code null} when unset. */
-    public int[] gradientStart = null;
-    /** Gradient end block {x, y, z}, or {@code null} when unset. */
-    public int[] gradientEnd = null;
-    /** Dimension id the points were set in (e.g. {@code minecraft:overworld}); empty when unset. */
-    public String gradientDimension = "";
+    // Gradient points are saved per world in GradientPointStore, not here.
 
     private ModConfig() {
     }
@@ -204,6 +199,7 @@ public final class ModConfig {
         }
         cfg.sanitizeGradient();
         instance = cfg;
+        GradientPointStore.load();
         // Always rewrite so new options gain their documented defaults after an update.
         cfg.save();
     }
@@ -238,9 +234,10 @@ public final class ModConfig {
                 case "gradient_boundaries" -> cfg.gradientBoundaries = parseDoubleArray(value);
                 case "gradient_transition" -> cfg.gradientTransition = Integer.parseInt(value);
                 case "gradient_shape" -> cfg.gradientShape = parseShape(value);
-                case "gradient_start" -> cfg.gradientStart = parsePoint(value);
-                case "gradient_end" -> cfg.gradientEnd = parsePoint(value);
-                case "gradient_dimension" -> cfg.gradientDimension = value;
+                // The points used to be saved here, shared by every world. Which world
+                // they came from is unknown, so they are dropped rather than guessed.
+                case "gradient_start", "gradient_end", "gradient_dimension" -> TextureBuilder.LOGGER.info(
+                        "[TextureBuilder] Dropping old shared '{}'; gradient points are now saved per world", key);
                 default -> TextureBuilder.LOGGER.warn("[TextureBuilder] Unknown config key '{}' ignored", key);
             }
         } catch (IllegalArgumentException e) {
@@ -311,22 +308,9 @@ public final class ModConfig {
         return shape;
     }
 
-    /** {@code [x, y, z]} gives a point; {@code []} gives {@code null} (unset). */
-    private static int[] parsePoint(String value) {
-        int[] p = parseIntArray(value);
-        if (p.length == 0) {
-            return null;
-        }
-        if (p.length != 3) {
-            throw new IllegalArgumentException(value);
-        }
-        return p;
-    }
-
     /**
      * Brings the gradient fields back into range after loading: boundaries that match the number
-     * of included slots (else spread evenly), transition 0-100, and no end point without a start
-     * point.
+     * of included slots (else spread evenly) and transition 0-100.
      */
     private void sanitizeGradient() {
         int entries = gradientPalette().length;
@@ -337,12 +321,6 @@ public final class ModConfig {
         }
         gradientTransition = Math.max(TRANSITION_MIN, Math.min(TRANSITION_MAX, gradientTransition));
         gradientShape = Math.max(1, Math.min(3, gradientShape));
-        if (gradientStart == null) {
-            gradientEnd = null;
-        }
-        if (gradientDimension == null) {
-            gradientDimension = "";
-        }
     }
 
     /**
@@ -378,13 +356,6 @@ public final class ModConfig {
         int entries = gradientPalette().length;
         gradientBoundaries = entries < GradientHelper.MIN_ENTRIES
                 ? new double[0] : GradientHelper.evenBoundaries(entries);
-    }
-
-    /** Clears both gradient points and their dimension. Does not write the file. */
-    public void clearGradientPoints() {
-        gradientStart = null;
-        gradientEnd = null;
-        gradientDimension = "";
     }
 
     /** {@code [x, y, z]}, or {@code []} for an unset point. */
@@ -499,15 +470,11 @@ public final class ModConfig {
                 # "3d" fades diagonally across all three. Changed with the 1D/2D/3D button.
                 gradient_shape = "%dd"
 
-                # Gradient points as [x, y, z] ([] = unset) and the dimension they belong to.
-                # Set with the "Set Gradient Point" keybind. Ignored in other dimensions.
-                gradient_start = %s
-                gradient_end = %s
-                gradient_dimension = "%s"
+                # Gradient points are saved separately for each world, in
+                # texturebuilder_gradient_points.toml next to this file.
                 """.formatted(enabled, toggleKeybind, slots, restoreSlotAfterPlacement,
                 autoNormalizeDisplay, restockMessageDurationMs, debugLogging,
-                mode.id(), palette, bounds, gradientTransition, gradientShape,
-                formatPoint(gradientStart), formatPoint(gradientEnd), gradientDimension);
+                mode.id(), palette, bounds, gradientTransition, gradientShape);
         try {
             Files.createDirectories(configPath().getParent());
             Files.writeString(configPath(), content, StandardCharsets.UTF_8);

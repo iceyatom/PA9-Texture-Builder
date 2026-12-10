@@ -293,6 +293,17 @@ differs; the held-item guard, restock (Pick Block / `RestockWatch`) and
   the included count → even (empty below 2), transition clamped, end dropped without a start.
   Defaults: slots 1 and 2 included, even split, transition 50%. String values are written quoted
   (`mode = "gradient"`); the existing `stripComment` already unquotes.
+- **Gradient points are per world (fixed 2026-10-28, branch `Bug-Global-Endpoint-Fix`).** They used
+  to live in `texturebuilder.toml` (`gradient_start`/`gradient_end`/`gradient_dimension`), so points
+  set in one world showed up in every other. Now `config/GradientPointStore` keeps them in
+  `config/texturebuilder_gradient_points.toml`, one `["<key>"]` table per world with `start`, `end`,
+  `dimension`. Key = `singleplayer:<save folder name>` (`getSingleplayerServer().getWorldPath(
+  LevelResource.ROOT)`) or `server:<address, lowercased>` (`getCurrentServer().ip`). With no world
+  loaded (title-screen config screen) there are no points and Clear points does nothing. The old
+  shared keys are **dropped** on load with an info log, because their world is unknown. Loaded by
+  `ModConfig.load()` (so `/texturebuilder reload` covers it), saved on every point change.
+  Dimension handling inside one world is unchanged. Prod launch on 26.3 verified load + legacy-key
+  drop; the in-world keybind cycle across two worlds is not yet checked in game.
 - **One config screen for both modes (changed 2026-10-22 at the user's request).** An earlier draft
   had a separate `GradientConfigScreen` reached by a "Gradient..." button, with -/+ block count and
   per-entry Slot buttons; it was **removed**. `TextureBuilderConfigScreen` now builds its contents
