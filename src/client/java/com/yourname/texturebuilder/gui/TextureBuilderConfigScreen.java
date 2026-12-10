@@ -464,14 +464,14 @@ public class TextureBuilderConfigScreen extends Screen {
 
     private static double toSliderValue(int weight) {
         int span = ModConfig.WEIGHT_MAX - ModConfig.WEIGHT_MIN;
-        return Mth.clamp((double) (weight - ModConfig.WEIGHT_MIN) / span, 0.0D, 1.0D);
+        return Math.clamp((double) (weight - ModConfig.WEIGHT_MIN) / span, 0.0D, 1.0D);
     }
 
     /** Gradient mode's global blend width, 0-100%, written straight to the live config. */
     private static class TransitionSlider extends AbstractSliderButton {
         TransitionSlider(int transition) {
             super(0, 0, TRANSITION_WIDTH, BUTTON_HEIGHT, Component.empty(),
-                    Mth.clamp(transition / (double) ModConfig.TRANSITION_MAX, 0.0D, 1.0D));
+                    Math.clamp(transition / (double) ModConfig.TRANSITION_MAX, 0.0D, 1.0D));
             this.setTooltip(Tooltip.create(Component.translatable("text.texturebuilder.gradient.transition.tooltip")));
             this.updateMessage();
         }

@@ -121,7 +121,7 @@ public class TextureBuilderClient implements ClientModInitializer {
         HudElementRegistry.attachElementBefore(
                 VanillaHudElements.HELD_ITEM_TOOLTIP,
                 Identifier.fromNamespaceAndPath(TextureBuilder.MOD_ID, "messages"),
-                (context, tickCounter) -> TextureBuilderHud.render(context));
+                context -> TextureBuilderHud.render(context));
 
         TextureBuilder.LOGGER.info("{} initialised (client-side only; {}).",TextureBuilder.MOD_NAME,
                 active ? "enabled at launch via config" : "toggled off");

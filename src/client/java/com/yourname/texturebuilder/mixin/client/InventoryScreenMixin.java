@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.yourname.texturebuilder.gui.InventoryConfigButtonHost;
 import com.yourname.texturebuilder.gui.TextureBuilderConfigScreen;
 
 import net.minecraft.client.gui.components.Button;
@@ -19,17 +20,17 @@ import net.minecraft.world.inventory.InventoryMenu;
 /**
  * Adds the TextureBuilder button to the vanilla player inventory screen (FR-05/FR-06).
  *
- * <p><b>What is intercepted and why</b> (NFR-10): all three injection targets are methods declared
- * on {@link InventoryScreen} itself (NFR-11, verified against the 26.2 bytecode), exactly as SRS
- * §7.2 prescribes. No vanilla logic is cancelled or altered — the button is purely additive, and
+ * <p><b>What is intercepted and why</b> (NFR-10): the two injection targets below are methods
+ * declared on {@link InventoryScreen} itself (NFR-11, verified against the 26.4 bytecode). The
+ * creation hook is on {@code AbstractRecipeBookScreen.init()} via
+ * {@code AbstractRecipeBookScreenMixin}, because 26.4 removed {@code InventoryScreen}'s own
+ * {@code init()}. No vanilla logic is cancelled or altered — the button is purely additive, and
  * nothing here overlaps ContainerSort's targets, so the two mods cannot conflict (NFR-09).
  *
  * <ul>
- *   <li>{@code init()} at TAIL — creates the button. TAIL is the correct anchor for a second
- *       reason beyond "vanilla widgets are laid out by then": {@code init()} branches, sending
- *       creative-mode players to {@code CreativeModeInventoryScreen} and returning early, so the
- *       final return TAIL binds to is the survival path, immediately after
- *       {@code AbstractRecipeBookScreen.init()} has run.</li>
+ *   <li>{@code AbstractRecipeBookScreen.init()} at TAIL (in {@code AbstractRecipeBookScreenMixin},
+ *       which calls {@link #texturebuilder$addConfigButton()}) — creates the button once vanilla
+ *       widgets are laid out and the recipe book has set the final {@code leftPos}.</li>
  *   <li>{@code onRecipeBookButtonClick()} at TAIL — repositions on recipe book toggle (see the
  *       layout note below).</li>
  *   <li>{@code containerTick()} at TAIL — a cheap per-tick safety net that re-asserts the position
@@ -67,7 +68,8 @@ import net.minecraft.world.inventory.InventoryMenu;
  * contains no configuration logic itself (NFR-12).
  */
 @Mixin(InventoryScreen.class)
-public abstract class InventoryScreenMixin extends AbstractContainerScreen<InventoryMenu> {
+public abstract class InventoryScreenMixin extends AbstractContainerScreen<InventoryMenu>
+		implements InventoryConfigButtonHost {
 
 	/** Button size, and its inset from the inventory panel's right and top edges. */
 	private static final int TEXTUREBUILDER_WIDTH = 24;
@@ -83,8 +85,13 @@ public abstract class InventoryScreenMixin extends AbstractContainerScreen<Inven
 		super(menu, playerInventory, title);
 	}
 
-	@Inject(method = "init", at = @At("TAIL"))
-	private void texturebuilder$addConfigButton(CallbackInfo ci) {
+	/**
+	 * Creates the button. Since 26.4 {@code InventoryScreen} has no {@code init()} of its own, so
+	 * {@code AbstractRecipeBookScreenMixin} calls this at the TAIL of the inherited
+	 * {@code AbstractRecipeBookScreen.init()} — the same point the old {@code init()} TAIL hook ran.
+	 */
+	@Override
+	public void texturebuilder$addConfigButton() {
 		InventoryScreen self = (InventoryScreen) (Object) this;
 		texturebuilder$button = this.addRenderableWidget(Button.builder(
 						Component.translatable("text.texturebuilder.button"),

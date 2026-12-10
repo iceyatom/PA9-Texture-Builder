@@ -98,7 +98,7 @@ public abstract class CreativeModeInventoryScreenMixin
 	@Unique
 	private void texturebuilder$refresh() {
 		if (texturebuilder$button != null) {
-			texturebuilder$button.visible = ((CreativeModeInventoryScreen) (Object) this).isInventoryOpen();
+			texturebuilder$button.setVisible(((CreativeModeInventoryScreen) (Object) this).isInventoryOpen());
 			texturebuilder$button.setPosition(
 					this.leftPos + this.imageWidth - TEXTUREBUILDER_WIDTH - TEXTUREBUILDER_RIGHT_INSET,
 					this.topPos + TEXTUREBUILDER_TOP_OFFSET);

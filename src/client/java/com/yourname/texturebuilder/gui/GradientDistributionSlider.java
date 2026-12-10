@@ -9,12 +9,12 @@ import com.yourname.texturebuilder.util.GradientHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -93,14 +93,14 @@ public class GradientDistributionSlider extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         double[] b = boundaries();
         int entries = b.length + 1;
         int color = ARGB.white(this.alpha);
         int top = getY();
         int bottom = getBottom();
 
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, isFocused() ? SLIDER_HIGHLIGHTED_SPRITE : SLIDER_SPRITE,
+        graphics.blitSprite(GuiPipeline.TEXTURED, isFocused() ? SLIDER_HIGHLIGHTED_SPRITE : SLIDER_SPRITE,
                 getX(), top, getWidth(), getHeight(), color);
 
         if (b.length == 0) {
@@ -144,7 +144,7 @@ public class GradientDistributionSlider extends AbstractWidget {
 
         boolean showSelection = isFocused() || dragging;
         for (int k = 0; k < b.length; k++) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED,
+            graphics.blitSprite(GuiPipeline.TEXTURED,
                     showSelection && k == selected ? HANDLE_HIGHLIGHTED_SPRITE : HANDLE_SPRITE,
                     toPixel(b[k]) - HANDLE_WIDTH / 2, top, HANDLE_WIDTH, getHeight(), color);
         }
