@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.random.RandomGenerator;
 
 import com.yourname.texturebuilder.TextureBuilder;
+import com.yourname.texturebuilder.config.GradientPointStore;
 import com.yourname.texturebuilder.config.ModConfig;
 import com.yourname.texturebuilder.hud.TextureBuilderHud;
 import com.yourname.texturebuilder.util.GradientHelper;
@@ -25,9 +26,10 @@ import net.minecraft.world.phys.HitResult;
  * apply in the current dimension, and the slot pick for one placement. The math itself lives in
  * {@link GradientHelper}.
  *
- * <p>Points are stored in {@link ModConfig} with the dimension they were set in, and the TOML is
- * written every time they change. Points saved in another dimension are ignored (not applied) but
- * kept, until the player starts a new start point in the current dimension.
+ * <p>Points are stored per world in {@link GradientPointStore}, with the dimension they were set
+ * in, and the file is written every time they change. Each world only sees its own points. Points
+ * saved in another dimension of the same world are ignored (not applied) but kept, until the
+ * player starts a new start point in the current dimension.
  */
 public final class GradientController {
 
@@ -57,21 +59,39 @@ public final class GradientController {
     }
 
     /**
-     * The stored points' state here. With no level loaded (e.g. the config screen opened from the
-     * title screen through Mod Menu) the dimension check is skipped.
+     * This world's points, or an empty set with no world loaded (e.g. the config screen opened
+     * from the title screen through Mod Menu), so no world's points show up there.
      */
+    private static GradientPointStore.Points points(Minecraft client) {
+        GradientPointStore.Points p = GradientPointStore.current(client);
+        return p != null ? p : new GradientPointStore.Points();
+    }
+
+    /** The current world's stored points' state here. */
     public static State state(Minecraft client) {
-        ModConfig cfg = ModConfig.get();
-        if (cfg.gradientStart == null) {
+        GradientPointStore.Points p = points(client);
+        if (p.start == null) {
             return State.NO_POINTS;
         }
-        if (client.level != null && !currentDimension(client).equals(cfg.gradientDimension)) {
+        if (!currentDimension(client).equals(p.dimension)) {
             return State.OTHER_DIMENSION;
         }
-        if (cfg.gradientEnd == null) {
+        if (p.end == null) {
             return State.START_ONLY;
         }
-        return check(cfg).valid() ? State.VALID : State.NO_AXIS;
+        return check(ModConfig.get(), p).valid() ? State.VALID : State.NO_AXIS;
+    }
+
+    /**
+     * Clears the current world's points and saves; other worlds keep theirs. No-op with no world
+     * loaded.
+     */
+    public static void clearPoints(Minecraft client) {
+        GradientPointStore.Points p = GradientPointStore.current(client);
+        if (p != null) {
+            p.clear();
+            GradientPointStore.save();
+        }
     }
 
     /**
@@ -79,9 +99,9 @@ public final class GradientController {
      * can't be used. Unset points report {@link GradientHelper#PROBLEM_SAME}; callers check
      * {@link #state} first.
      */
-    public static GradientHelper.AxisCheck check(ModConfig cfg) {
-        int[] s = cfg.gradientStart;
-        int[] e = cfg.gradientEnd;
+    public static GradientHelper.AxisCheck check(ModConfig cfg, GradientPointStore.Points points) {
+        int[] s = points.start;
+        int[] e = points.end;
         if (s == null || e == null) {
             return new GradientHelper.AxisCheck(0, GradientHelper.PROBLEM_SAME, 0, 0);
         }
@@ -99,12 +119,16 @@ public final class GradientController {
             return;
         }
         ModConfig cfg = ModConfig.get();
+        GradientPointStore.Points pts = GradientPointStore.current(client);
+        if (pts == null) {
+            return; // The world can't be identified, so there is nowhere to save points.
+        }
         String dimension = currentDimension(client);
-        boolean pointsHere = cfg.gradientStart != null && dimension.equals(cfg.gradientDimension);
+        boolean pointsHere = pts.start != null && dimension.equals(pts.dimension);
 
-        if (pointsHere && cfg.gradientEnd != null) {
-            cfg.clearGradientPoints();
-            cfg.save();
+        if (pointsHere && pts.end != null) {
+            pts.clear();
+            GradientPointStore.save();
             TextureBuilderHud.showMessage(Component.translatable("message.texturebuilder.gradient.cleared"));
             return;
         }
@@ -117,24 +141,24 @@ public final class GradientController {
         int[] point = {target.getX(), target.getY(), target.getZ()};
 
         if (!pointsHere) {
-            cfg.gradientStart = point;
-            cfg.gradientEnd = null;
-            cfg.gradientDimension = dimension;
-            cfg.save();
+            pts.start = point;
+            pts.end = null;
+            pts.dimension = dimension;
+            GradientPointStore.save();
             TextureBuilderHud.showMessage(Component.translatable("message.texturebuilder.gradient.start_set",
                     point[0], point[1], point[2]));
             return;
         }
 
-        cfg.gradientEnd = point;
-        cfg.save();
-        GradientHelper.AxisCheck check = check(cfg);
+        pts.end = point;
+        GradientPointStore.save();
+        GradientHelper.AxisCheck check = check(cfg, pts);
         if (!check.valid()) {
             TextureBuilderHud.showMessage(problemMessage(cfg, check));
         } else if (Integer.bitCount(check.axes()) == 1) {
             // Green confirmation, the counterpart of the gold refusal warnings: the gradient is
             // ready, along this axis, spanning this many blocks (both endpoints included).
-            int[] s = cfg.gradientStart;
+            int[] s = pts.start;
             long length = GradientHelper.largestDifference(s[0], s[1], s[2], point[0], point[1], point[2]) + 1;
             TextureBuilderHud.showMessage(Component.translatable("message.texturebuilder.gradient.end_set",
                             point[0], point[1], point[2], GradientHelper.axesName(check.axes()), length)
@@ -164,9 +188,10 @@ public final class GradientController {
         if (placed == null) {
             return -1;
         }
-        int axes = check(cfg).axes();
-        int[] s = cfg.gradientStart;
-        int[] e = cfg.gradientEnd;
+        GradientPointStore.Points pts = points(client);
+        int axes = check(cfg, pts).axes();
+        int[] s = pts.start;
+        int[] e = pts.end;
         // Projection onto the start-to-end line over the shape's axes: 1D is the plain per-axis
         // fraction, 2D/3D fade diagonally with straight bands at right angles to the line.
         double t = GradientHelper.projectT(placed.getX(), placed.getY(), placed.getZ(),
@@ -189,12 +214,13 @@ public final class GradientController {
      */
     public static Component blockedReason(Minecraft client) {
         ModConfig cfg = ModConfig.get();
+        GradientPointStore.Points pts = points(client);
         MutableComponent reason = switch (state(client)) {
             case NO_POINTS -> Component.translatable("message.texturebuilder.gradient.blocked.no_points");
             case START_ONLY -> Component.translatable("message.texturebuilder.gradient.blocked.no_end");
             case OTHER_DIMENSION -> Component.translatable("message.texturebuilder.gradient.blocked.other_dimension",
-                    cfg.gradientDimension);
-            case NO_AXIS -> problemMessage(cfg, check(cfg));
+                    pts.dimension);
+            case NO_AXIS -> problemMessage(cfg, check(cfg, pts));
             case VALID -> cfg.gradientPalette().length < GradientHelper.MIN_ENTRIES
                     ? Component.translatable("message.texturebuilder.gradient.blocked.need_two")
                     : null;
@@ -259,18 +285,19 @@ public final class GradientController {
      */
     public static Component describePoints(Minecraft client) {
         ModConfig cfg = ModConfig.get();
+        GradientPointStore.Points pts = points(client);
         return switch (state(client)) {
             case NO_POINTS -> Component.translatable("text.texturebuilder.gradient.points.none")
                     .withStyle(ChatFormatting.GRAY);
             case OTHER_DIMENSION -> Component.translatable("text.texturebuilder.gradient.points.other_dimension",
-                    cfg.gradientDimension).withStyle(ChatFormatting.GOLD);
+                    pts.dimension).withStyle(ChatFormatting.GOLD);
             case START_ONLY -> Component.translatable("text.texturebuilder.gradient.points.start_only",
-                    point(cfg.gradientStart));
+                    point(pts.start));
             case NO_AXIS -> Component.translatable("text.texturebuilder.gradient.points.problem",
-                    point(cfg.gradientStart), point(cfg.gradientEnd), problemMessage(cfg, check(cfg)))
+                    point(pts.start), point(pts.end), problemMessage(cfg, check(cfg, pts)))
                     .withStyle(ChatFormatting.RED);
             case VALID -> Component.translatable("text.texturebuilder.gradient.points.valid",
-                    point(cfg.gradientStart), point(cfg.gradientEnd), runsPhrase(check(cfg).axes()))
+                    point(pts.start), point(pts.end), runsPhrase(check(cfg, pts).axes()))
                     .withStyle(ChatFormatting.GREEN);
         };
     }

@@ -269,8 +269,8 @@ public class TextureBuilderConfigScreen extends Screen {
         transitionRow.addChild(shapeButton(config.gradientShape));
         transitionRow.addChild(Button.builder(Component.translatable("text.texturebuilder.gradient.clear_points"),
                 b -> {
-                    ModConfig.get().clearGradientPoints();
-                    ModConfig.get().save(); // Points always save when they change.
+                    // Clears only this world's points; saves at once.
+                    GradientController.clearPoints(this.minecraft);
                     refreshPoints();
                 }).size(SIDE_BUTTON_WIDTH, BUTTON_HEIGHT).build());
         contents.addChild(transitionRow);
